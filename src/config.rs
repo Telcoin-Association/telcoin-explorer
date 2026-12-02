@@ -4,8 +4,8 @@
 //
 //   default              Adiri testnet (chain 2017).
 //   --features mainnet   Telcoin Network mainnet (chain 731). These variables
-//                        must be set at build time, or the build fails with a
-//                        message naming the missing one:
+//                        must be set and non-empty at build time, or the build
+//                        fails with a message naming the missing one:
 //                          TELSCAN_INDEXER_URL   indexer API base URL
 //                          TELSCAN_RPC_URL       public JSON-RPC URL
 //                          TELSCAN_EXPLORER_URL  this explorer's own origin
@@ -16,10 +16,15 @@
 // `TELSCAN_INDEXER_URL=http://127.0.0.1:8560 dx serve` for a local indexer.
 // An empty variable counts as unset for the optional ones.
 //
-// The indexer, RPC and explorer URLs need a scheme and no trailing slash;
-// the build fails otherwise. Values that are the same on every network
-// (NATIVE_TOKEN, CONSENSUS_REGISTRY, NATIVE_TEL_TRANSFER_MARKER,
-// EPOCH_DURATION_HOURS) stay in services::rpc.
+// The indexer, RPC, explorer and status URLs need an https:// or http://
+// scheme and a host, and may not contain whitespace, control characters, ?,
+// #, quotes or backslashes. All but the status URL may not end with a slash
+// (paths are appended to them). The TokenRegistry Lens address must be 0x
+// and 40 hex digits. The build fails otherwise.
+//
+// Values that are the same on every network (NATIVE_TOKEN,
+// CONSENSUS_REGISTRY, NATIVE_TEL_TRANSFER_MARKER, EPOCH_DURATION_HOURS) stay
+// in services::rpc.
 
 /// Values that differ between networks. Every field is usable in `const`
 /// items and in `format!`.
@@ -87,26 +92,36 @@ pub const NETWORK: NetworkConfig = {
 };
 
 /// `env!` with an error that names the variable and the feature needing it.
+/// A variable that is set but empty fails the build with the same message.
+/// The `@literal` form skips that check and expands to a string literal, for
+/// use inside `concat!`.
 #[cfg(feature = "mainnet")]
 macro_rules! required_env {
-    ($var:literal, $what:literal) => {
-        env!(
+    (@literal $var:literal, $what:literal) => {
+        env!($var, required_env!(@message $var, $what))
+    };
+    (@message $var:literal, $what:literal) => {
+        concat!(
             $var,
-            concat!(
-                $var,
-                " must be set to ",
-                $what,
-                " when building with --features mainnet"
-            )
+            " must be set to ",
+            $what,
+            " when building with --features mainnet"
         )
     };
+    ($var:literal, $what:literal) => {{
+        let value = required_env!(@literal $var, $what);
+        assert!(!value.is_empty(), required_env!(@message $var, $what));
+        value
+    }};
 }
 
+/// `explorer_url!()` reads TELSCAN_EXPLORER_URL through `required_env!`;
+/// `explorer_url!(@literal)` gives the string literal `concat!` needs.
 #[cfg(feature = "mainnet")]
 macro_rules! explorer_url {
-    () => {
+    ($(@$form:ident)?) => {
         required_env!(
-            "TELSCAN_EXPLORER_URL",
+            $(@$form)? "TELSCAN_EXPLORER_URL",
             "this explorer's own origin (scheme, no trailing slash)"
         )
     };
@@ -132,7 +147,7 @@ pub const NETWORK: NetworkConfig = {
         rpc_url,
         rpc_label: strip_scheme(rpc_url),
         explorer_url: explorer_url!(),
-        og_image_url: concat!(explorer_url!(), "/assets/telcoin-logo.svg"),
+        og_image_url: concat!(explorer_url!(@literal), "/assets/telcoin-logo.svg"),
         faucet_url: None,
         status_url: non_empty(option_env!("TELSCAN_STATUS_URL")),
         sourcify_chain_id: 731,
@@ -146,6 +161,16 @@ pub const NETWORK: NetworkConfig = {
 const _: () = {
     let network = NETWORK;
     strip_scheme(network.explorer_url);
+    // Only linked to, never appended to, so a trailing slash is fine.
+    if let Some(url) = network.status_url {
+        check_url(url);
+    }
+    if let Some(address) = network.token_registry_lens {
+        assert!(
+            is_address(address),
+            "token_registry_lens (TELSCAN_TOKEN_REGISTRY) must be 0x followed by 40 hex digits"
+        );
+    }
     assert!(
         hex_value(network.chain_id_hex) == network.chain_id,
         "chain_id_hex does not match chain_id"
@@ -160,10 +185,23 @@ const fn non_empty(value: Option<&'static str>) -> Option<&'static str> {
     }
 }
 
-/// `url` without its `https://` or `http://` prefix. Fails the build if the
-/// scheme is missing, nothing follows it, or the URL ends with `/` (callers
-/// append paths that already start with `/`).
+/// `url` without its `https://` or `http://` prefix. Fails the build if
+/// `check_url` does, or if the URL ends with `/` (callers append paths that
+/// already start with `/`).
 const fn strip_scheme(url: &'static str) -> &'static str {
+    let rest = check_url(url);
+    assert!(
+        matches!(rest.as_bytes(), [.., last] if *last != b'/'),
+        "network URL must not end with /"
+    );
+    rest
+}
+
+/// `url` without its `https://` or `http://` prefix. Fails the build if the
+/// scheme or the host is missing, or if the URL contains whitespace, a control
+/// character, `?`, `#`, a quote or a backslash: values are pasted into request
+/// paths and into the wallet JavaScript in header.rs.
+const fn check_url(url: &'static str) -> &'static str {
     let scheme_len = match url.as_bytes() {
         [b'h', b't', b't', b'p', b's', b':', b'/', b'/', ..] => 8,
         [b'h', b't', b't', b'p', b':', b'/', b'/', ..] => 7,
@@ -171,10 +209,35 @@ const fn strip_scheme(url: &'static str) -> &'static str {
     };
     let rest = url.split_at(scheme_len).1;
     assert!(
-        matches!(rest.as_bytes(), [.., last] if *last != b'/'),
-        "network URL must have a host and no trailing /"
+        matches!(rest.as_bytes(), [first, ..] if *first != b'/'),
+        "network URL must have a host after the scheme"
     );
+    let bytes = url.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        assert!(
+            bytes[i] > b' ' && !matches!(bytes[i], b'\x7f' | b'?' | b'#' | b'\'' | b'"' | b'\\'),
+            "network URL must not contain whitespace, control characters, ?, #, quotes or backslashes"
+        );
+        i += 1;
+    }
     rest
+}
+
+/// True for `0x` followed by exactly 40 hex digits.
+const fn is_address(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    if bytes.len() != 42 || bytes[0] != b'0' || bytes[1] != b'x' {
+        return false;
+    }
+    let mut i = 2;
+    while i < bytes.len() {
+        if !bytes[i].is_ascii_hexdigit() {
+            return false;
+        }
+        i += 1;
+    }
+    true
 }
 
 /// Value of a `0x`-prefixed hex string.

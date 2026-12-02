@@ -1,18 +1,19 @@
 # ⬡ TelScan — Telcoin Network Block Explorer
 
-A full-featured blockchain explorer for the **Telcoin Network (Adiri Testnet)** built with [Dioxus](https://dioxuslabs.com/) — the Rust framework for building web apps compiled to WebAssembly.
+A blockchain explorer for **Telcoin Network**, built with [Dioxus](https://dioxuslabs.com/), the Rust framework for building web apps compiled to WebAssembly.
+The default build is for the Adiri testnet; `--features mainnet` builds it for mainnet (see [Network configuration](#network-configuration)).
 
 ---
 
 ## 🌐 Network Details
 
-| Property       | Value                          |
-|----------------|-------------------------------|
-| Network        | Telcoin Network (Adiri)       |
-| Chain ID       | `2017`                        |
-| RPC Endpoint   | `https://rpc.telcoin.network` |
-| Native Token   | `TEL`                         |
-| EVM Compatible | ✅ Yes                        |
+| Property       | Adiri testnet (default)       | Mainnet (`--features mainnet`) |
+|----------------|-------------------------------|--------------------------------|
+| Network        | Telcoin Network (Adiri)       | Telcoin Network                |
+| Chain ID       | `2017`                        | `731`                          |
+| RPC Endpoint   | `https://rpc.telcoin.network` | Set at build time (`TELSCAN_RPC_URL`) |
+| Native Token   | `TEL`                         | `TEL`                          |
+| EVM Compatible | Yes                           | Yes                            |
 
 ---
 
@@ -92,12 +93,12 @@ The network is fixed at build time.
 | Telcoin Network mainnet | `731` | `dx build --release --features mainnet` |
 
 The testnet build needs no variables.
-The mainnet build reads its URLs from environment variables at build time, and fails with an error naming the variable if a required one is missing.
+The mainnet build reads its URLs from environment variables at build time, and fails with an error naming the variable if a required one is missing or empty.
 
 | Variable | Required for | Meaning |
 |---|---|---|
 | `TELSCAN_INDEXER_URL` | mainnet; optional on testnet | Indexer API base URL. On testnet it overrides the default `https://indexer.telscan.xyz`. |
-| `TELSCAN_RPC_URL` | mainnet | Public JSON-RPC URL, shown in the status bar and offered to wallets when adding the network. |
+| `TELSCAN_RPC_URL` | mainnet | Public JSON-RPC URL, offered to wallets when the header's Connect button adds the network. The app itself reads chain data from the indexer, not from this URL. |
 | `TELSCAN_EXPLORER_URL` | mainnet | This explorer's own origin, offered to wallets as the block explorer URL and used for the `og:image` link. |
 | `TELSCAN_STATUS_URL` | optional, mainnet only | Status page linked from the footer. No link if unset. |
 | `TELSCAN_TOKEN_REGISTRY` | optional, mainnet only | TokenRegistry Lens contract address, read for the token list. No registry if unset. |
@@ -105,8 +106,15 @@ The mainnet build reads its URLs from environment variables at build time, and f
 Testnet builds ignore the two optional variables and use their built-in values.
 An empty variable counts as unset for the optional ones.
 
-`TELSCAN_INDEXER_URL`, `TELSCAN_RPC_URL` and `TELSCAN_EXPLORER_URL` must start with `https://` or `http://` and must not end with `/` (the app appends paths that start with `/`).
-Any other value fails the build, including a bad testnet indexer override.
+The build checks the format of each value it reads and fails if one breaks these rules, including a bad testnet indexer override:
+
+- `TELSCAN_INDEXER_URL`, `TELSCAN_RPC_URL`, `TELSCAN_EXPLORER_URL` and `TELSCAN_STATUS_URL` must start with `https://` or `http://` followed by a host.
+- None of them may contain whitespace, control characters, `?`, `#`, quotes or a backslash.
+- `TELSCAN_INDEXER_URL`, `TELSCAN_RPC_URL` and `TELSCAN_EXPLORER_URL` must not end with `/` (the app appends paths that start with `/`). `TELSCAN_STATUS_URL` may.
+- `TELSCAN_TOKEN_REGISTRY` must be `0x` followed by exactly 40 hex digits.
+
+The build does not require `https://`, so a mainnet build can point at a local node over `http://`.
+It does not check that a host exists or answers, or that the registry address holds a TokenRegistry Lens contract.
 
 To run the testnet build against a local indexer:
 
@@ -124,7 +132,9 @@ Start it from the Actions tab ("Deploy mainnet to Vercel", then "Run workflow") 
 gh workflow run deploy-mainnet.yml --ref main
 ```
 
+It deploys only from `main`; started on any other branch or tag, the job is skipped.
 Its first step checks the required variables and secrets below and stops with an error naming each missing one, before any toolchain is installed.
+It also stops if `VERCEL_PROJECT_ID_MAINNET` equals the testnet `VERCEL_PROJECT_ID`, so a misconfigured secret cannot deploy mainnet over testnet.
 It then installs dx 0.7.10, runs `dx build --release --features mainnet`, copies `target/dx/telcoin-explorer/release/web/public/` into `.vercel/output/static/` and runs `vercel deploy --prebuilt --prod`.
 A run started while another is in progress waits for it instead of cancelling it.
 
@@ -140,8 +150,9 @@ It needs these repository settings (Settings > Secrets and variables > Actions):
 
 The explorer does not verify contracts itself.
 The frontend looks each contract up on [Sourcify](https://sourcify.dev) under the chain id of the build (`sourcify_chain_id` in `src/config.rs`), and takes the verified status and the ABI from there.
-The indexer has no verification endpoint: for contracts it serves only `/address/{a}` and `POST /call`.
+The indexer has no verification endpoint: for contract pages it serves only `/address/{a}`, `/address/{a}/transfers`, `/tokens/{a}` and `POST /call`.
 So contracts on a network can show as verified only once Sourcify supports that chain id.
+Until then Sourcify answers HTTP 400 for every lookup, and the contract page shows no Sourcify panel.
 
 | Network | Chain ID | Sourcify |
 |---|---|---|
