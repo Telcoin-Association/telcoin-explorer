@@ -2,31 +2,34 @@
 use dioxus::prelude::*;
 #[component]
 pub fn Footer() -> Element {
+    let badge = crate::config::NETWORK.badge;
     rsx! {
         footer { class: "site-footer",
             div { class: "footer-inner",
                 div { class: "footer-left",
                     span { class: "footer-brand", "TelScan" }
                     span { class: "footer-sep", "·" }
-                    span { class: "footer-sub", "Adiri Testnet Explorer" }
+                    span { class: "footer-sub", "{badge} Explorer" }
                 }
                 div { class: "footer-links",
-                    a {
-                        href: "https://status.telscan.xyz/",
-                        target: "_blank",
-                        class: "footer-link",
-                        svg {
-                            width: "14", height: "14",
-                            view_box: "0 0 24 24",
-                            fill: "none",
-                            stroke: "currentColor",
-                            stroke_width: "2",
-                            stroke_linecap: "round",
-                            stroke_linejoin: "round",
-                            style: "display:inline;vertical-align:middle;margin-right:4px;",
-                            path { d: "M22 12h-4l-3 9L9 3l-3 9H2" }
+                    if let Some(url) = crate::config::NETWORK.status_url {
+                        a {
+                            href: url,
+                            target: "_blank",
+                            class: "footer-link",
+                            svg {
+                                width: "14", height: "14",
+                                view_box: "0 0 24 24",
+                                fill: "none",
+                                stroke: "currentColor",
+                                stroke_width: "2",
+                                stroke_linecap: "round",
+                                stroke_linejoin: "round",
+                                style: "display:inline;vertical-align:middle;margin-right:4px;",
+                                path { d: "M22 12h-4l-3 9L9 3l-3 9H2" }
+                            }
+                            "Status"
                         }
-                        "Status"
                     }
                     a {
                         href: "https://www.telcoin.network",

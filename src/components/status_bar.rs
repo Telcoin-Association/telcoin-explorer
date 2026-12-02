@@ -35,6 +35,7 @@ pub fn StatusBar() -> Element {
 
     let dot_class = if *online.read() { "status-dot" } else { "status-dot offline" };
     let status_text = if *online.read() { "LIVE" } else { "OFFLINE" };
+    let rpc_label = crate::config::NETWORK.rpc_label;
 
     rsx! {
         div { class: "status-bar",
@@ -69,7 +70,7 @@ pub fn StatusBar() -> Element {
                 }
                 div { class: "status-item",
                     span { class: "status-label", "RPC" }
-                    span { class: "status-value", "rpc.telcoin.network" }
+                    span { class: "status-value", "{rpc_label}" }
                 }
             }
         }

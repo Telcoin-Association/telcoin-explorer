@@ -854,7 +854,7 @@ pub fn ContractPage(address: String) -> Element {
                                         div { class: "detail-key", "Source" }
                                         div { class: "detail-val",
                                             a {
-                                                href: "https://repo.sourcify.dev/2017/{address}",
+                                                href: format!("https://repo.sourcify.dev/{}/{address}", crate::config::NETWORK.sourcify_chain_id),
                                                 target: "_blank",
                                                 rel: "noopener noreferrer",
                                                 class: "action-link",

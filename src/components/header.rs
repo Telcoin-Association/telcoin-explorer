@@ -6,10 +6,10 @@ use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
 const LOGO: Asset = asset!("/assets/telcoin-logo.svg");
 
-const CHAIN_ID_HEX: &str = "0x7E1";
-const CHAIN_NAME:   &str = "Telcoin Network Adiri Testnet";
-const RPC_URL:      &str = "https://rpc.telcoin.network";
-const EXPLORER_URL: &str = "https://www.telscan.xyz";
+const CHAIN_ID_HEX: &str = crate::config::NETWORK.chain_id_hex;
+const CHAIN_NAME:   &str = crate::config::NETWORK.chain_name;
+const RPC_URL:      &str = crate::config::NETWORK.rpc_url;
+const EXPLORER_URL: &str = crate::config::NETWORK.explorer_url;
 
 fn ls_get(key: &str) -> String {
     js_sys::eval(&format!("localStorage.getItem('{}') || ''", key))
@@ -125,6 +125,7 @@ pub fn Header() -> Element {
         closure.forget();
     });
 
+    let badge = crate::config::NETWORK.badge;
     rsx! {
         header { class: "header",
             div { class: "header-inner",
@@ -135,7 +136,7 @@ pub fn Header() -> Element {
                         img { src: LOGO, class: "logo-img", alt: "Telcoin" }
                         div { class: "logo-text-wrap",
                             span { class: "logo-name", "TelScan" }
-                            span { class: "logo-badge", "Adiri Testnet" }
+                            span { class: "logo-badge", "{badge}" }
                         }
                     }
                 }
@@ -202,16 +203,18 @@ pub fn Header() -> Element {
 
                     div { class: "nav-divider" }
 
-                    a {
-                        class: "header-nav-faucet",
-                        href: "https://www.telcoin.network/faucet",
-                        target: "_blank",
-                        rel: "noopener noreferrer",
-                        title: "Claim testnet TEL",
-                        svg { width:"13", height:"13", view_box:"0 0 24 24", fill:"none", stroke:"currentColor", stroke_width:"2", stroke_linecap:"round", stroke_linejoin:"round",
-                            path { d:"M12 2.69s-5.5 5.79-5.5 10.31a5.5 5.5 0 0 0 11 0c0-4.52-5.5-10.31-5.5-10.31z" }
+                    if let Some(url) = crate::config::NETWORK.faucet_url {
+                        a {
+                            class: "header-nav-faucet",
+                            href: url,
+                            target: "_blank",
+                            rel: "noopener noreferrer",
+                            title: "Claim testnet TEL",
+                            svg { width:"13", height:"13", view_box:"0 0 24 24", fill:"none", stroke:"currentColor", stroke_width:"2", stroke_linecap:"round", stroke_linejoin:"round",
+                                path { d:"M12 2.69s-5.5 5.79-5.5 10.31a5.5 5.5 0 0 0 11 0c0-4.52-5.5-10.31-5.5-10.31z" }
+                            }
+                            "Faucet"
                         }
-                        "Faucet"
                     }
 
                     // Wallet
@@ -357,16 +360,18 @@ pub fn Header() -> Element {
                         }
                         "Validators"
                     }
-                    a {
-                        class: "mobile-nav-link",
-                        href: "https://www.telcoin.network/faucet",
-                        target: "_blank",
-                        rel: "noopener noreferrer",
-                        onclick: move |_| menu_open.set(false),
-                        svg { class: "nav-icon", width:"14", height:"14", view_box:"0 0 24 24", fill:"none", stroke:"currentColor", stroke_width:"2", stroke_linecap:"round", stroke_linejoin:"round",
-                            path { d:"M12 2.69s-5.5 5.79-5.5 10.31a5.5 5.5 0 0 0 11 0c0-4.52-5.5-10.31-5.5-10.31z" }
+                    if let Some(url) = crate::config::NETWORK.faucet_url {
+                        a {
+                            class: "mobile-nav-link",
+                            href: url,
+                            target: "_blank",
+                            rel: "noopener noreferrer",
+                            onclick: move |_| menu_open.set(false),
+                            svg { class: "nav-icon", width:"14", height:"14", view_box:"0 0 24 24", fill:"none", stroke:"currentColor", stroke_width:"2", stroke_linecap:"round", stroke_linejoin:"round",
+                                path { d:"M12 2.69s-5.5 5.79-5.5 10.31a5.5 5.5 0 0 0 11 0c0-4.52-5.5-10.31-5.5-10.31z" }
+                            }
+                            "Faucet"
                         }
-                        "Faucet"
                     }
                     if let Some(ref addr) = *wallet_address.read() {
                         div { class: "mobile-menu-wallet",

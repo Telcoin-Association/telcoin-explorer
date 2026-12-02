@@ -40,6 +40,8 @@ pub struct NetworkConfig {
     /// Public JSON-RPC URL passed to wallet_addEthereumChain (header.rs `RPC_URL`).
     pub rpc_url: &'static str,
     /// `rpc_url` without the scheme, shown in the status bar (status_bar.rs).
+    // No page mounts StatusBar, so rustc sees this field as never read.
+    #[allow(dead_code)]
     pub rpc_label: &'static str,
     /// Explorer origin passed as blockExplorerUrls to wallet_addEthereumChain (header.rs `EXPLORER_URL`).
     pub explorer_url: &'static str,
