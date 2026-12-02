@@ -2,27 +2,31 @@
 use dioxus::prelude::*;
 use crate::router::Route;
 use crate::services::rpc::{
-    get_epoch_by_number, get_consensus_epoch_extra,
-    ApiEpoch, ApiConsensusEpochExtra, unix_to_datetime, unix_to_age,
+    get_epoch_by_number, get_consensus_epoch_extra, get_epoch_close,
+    ApiEpoch, ApiConsensusEpochExtra, ApiEpochClose, unix_to_datetime, unix_to_age,
 };
 use crate::components::loading::{Loading, ErrorBox, CopyButton};
+use crate::components::epoch_close::{EpochClosePanel, EpochClosePending};
 
 #[component]
 pub fn EpochDetailPage(epoch_number: u64) -> Element {
     let mut epoch: Signal<Option<ApiEpoch>> = use_signal(|| None);
     let mut extra: Signal<Option<ApiConsensusEpochExtra>> = use_signal(|| None);
+    let mut epoch_close: Signal<Option<ApiEpochClose>> = use_signal(|| None);
     let mut loading = use_signal(|| true);
     let mut error: Signal<Option<String>> = use_signal(|| None);
 
     use_effect(use_reactive(&epoch_number, move |epoch_number| {
         epoch.set(None);
         extra.set(None);
+        epoch_close.set(None);
         error.set(None);
         wasm_bindgen_futures::spawn_local(async move {
             loading.set(true);
-            let (epoch_res, extra_res) = futures::join!(
+            let (epoch_res, extra_res, close_res) = futures::join!(
                 get_epoch_by_number(epoch_number),
                 get_consensus_epoch_extra(epoch_number),
+                get_epoch_close(epoch_number),
             );
             match epoch_res {
                 Ok(e) => epoch.set(Some(e)),
@@ -33,6 +37,10 @@ pub fn EpochDetailPage(epoch_number: u64) -> Element {
             // page can render without; a failure here never blocks the
             // core epoch record/certificate the page already shows.
             if let Ok(x) = extra_res { extra.set(Some(x)); }
+            // Close results are best-effort as well. The indexer answers 404
+            // for the current epoch, and one without the route sends an
+            // empty 404; any Err just leaves the section out.
+            if let Ok(c) = close_res { epoch_close.set(Some(c)); }
             loading.set(false);
         });
     }));
@@ -90,6 +98,12 @@ pub fn EpochDetailPage(epoch_number: u64) -> Element {
                             div { class: "detail-val", "{e.committee_size} validators" }
                         }
                     }
+                }
+
+                if e.is_current {
+                    EpochClosePending {}
+                } else if let Some(c) = epoch_close.read().as_ref() {
+                    EpochClosePanel { close: c.clone() }
                 }
 
                 if let Some(record) = &e.record {
