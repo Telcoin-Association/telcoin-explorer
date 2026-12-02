@@ -2,31 +2,37 @@
 // "Epoch Close" section of the epoch detail page: rewards, slashes, base
 // fees, validator set changes and the next epoch, as derived by the indexer
 // for GET /epochs/{n}/close. All amounts use integer math; anything the
-// indexer sends that does not parse is shown as-is instead of panicking.
+// indexer sends that is not a decimal amount shows as a dash instead of
+// panicking.
 use dioxus::prelude::*;
 use crate::router::Route;
 use crate::services::rpc::{
     ApiCloseBaseFee, ApiCommitteeSelected, ApiEpochClose, ApiNextEpoch, ApiValidatorChanges,
-    format_gwei_exact, format_wei_exact_commas, parse_wei,
+    format_gwei_exact, format_token_amount, format_wei_exact_commas, parse_wei,
 };
 
 const DASH: &str = "—";
 
-const TIP_EXACT: &str = "Every section was derived and the rewards match the balance changes on chain.";
+const TIP_EXACT: &str = "Every section was derived, and for every validator whose stake did not change at this close the reward matches its balance change on chain.";
 const TIP_PARTIAL: &str = "Rewards were derived, but some other sections could not be read for this epoch; the notes say which.";
 const TIP_UNRECONCILED: &str = "The derived rewards may not match what the chain did at this close; the notes say which check failed.";
 const TIP_NOT_SEATED: &str = "Not in the committee seated for this epoch.";
 const TIP_MISMATCH: &str = "This validator's balance change at the close does not equal the computed reward.";
+const TIP_NOT_CHECKED: &str = "This validator's stake changed at this close, so its balance change was not compared with the reward.";
 
-/// Wei decimal string -> exact TEL with thousands separators. Empty shows a
-/// dash; a string that does not parse as u128 is shown raw.
+const NOTE_UNRECONCILED: &str = "These rewards may not match what the chain did at this close; the notes below say which check failed.";
+const NOTE_PARTIAL: &str = "Some sections could not be derived for this epoch; the notes below say which.";
+
+/// Wei decimal string -> exact TEL with thousands separators. A value above
+/// u128 goes through the string-based formatter; anything that is not plain
+/// decimal digits (including empty) shows a dash.
 fn tel(wei: &str) -> String {
-    if wei.is_empty() {
-        return DASH.to_string();
-    }
     match parse_wei(wei) {
         Some(v) => format_wei_exact_commas(v),
-        None => wei.to_string(),
+        None if !wei.is_empty() && wei.bytes().all(|b| b.is_ascii_digit()) => {
+            format_token_amount(wei, 18)
+        }
+        None => DASH.to_string(),
     }
 }
 
@@ -109,7 +115,11 @@ pub fn EpochClosePanel(close: ApiEpochClose) -> Element {
         .then_some(close.closing_block.number);
     let unreconciled = close.reconciled == Some(false);
     let partial = close.status == "partial";
-    let exact = close.status == "complete" && close.reconciled == Some(true);
+    // reconciled == true already implies no mismatching row; checking the
+    // rows too keeps "Exact" off a body that contradicts itself.
+    let exact = close.status == "complete"
+        && close.reconciled == Some(true)
+        && !close.validators.iter().any(|v| v.balance_delta_matches == Some(false));
 
     rsx! {
         div { class: "detail-panel", style: "margin-bottom:20px;",
@@ -131,6 +141,12 @@ pub fn EpochClosePanel(close: ApiEpochClose) -> Element {
                         }
                     }
                 }
+            }
+            if unreconciled {
+                div { class: "close-text", "{NOTE_UNRECONCILED}" }
+            }
+            if partial {
+                div { class: "close-text", "{NOTE_PARTIAL}" }
             }
             if unavailable {
                 div { class: "close-text", "Close results cannot be derived by this indexer for this epoch." }
@@ -244,8 +260,10 @@ struct RewardRow {
     reward: String,
     unclaimed: String,
     row_class: &'static str,
-    seated: bool,
+    not_seated: bool,
     mismatch: bool,
+    /// balance_delta_matches is None: the check was skipped.
+    not_checked: bool,
 }
 
 fn rewards_section(close: &ApiEpochClose) -> Element {
@@ -262,8 +280,9 @@ fn rewards_section(close: &ApiEpochClose) -> Element {
             reward: tel_opt(v.reward.as_ref()),
             unclaimed: tel_opt(v.unclaimed_rewards_after.as_ref()),
             row_class: if v.consensus_header_count == 0 { "close-row-muted" } else { "" },
-            seated: v.in_committee,
+            not_seated: v.in_committee == Some(false),
             mismatch: v.balance_delta_matches == Some(false),
+            not_checked: v.balance_delta_matches.is_none(),
         }
     }).collect();
 
@@ -278,7 +297,7 @@ fn rewards_section(close: &ApiEpochClose) -> Element {
                         thead { tr {
                             th { "VALIDATOR" }
                             th { "HEADERS" }
-                            th { "SHARE" }
+                            th { "HEADER SHARE" }
                             th { "REWARD (TEL)" }
                             th { "UNCLAIMED AFTER CLOSE (TEL)" }
                         } }
@@ -290,16 +309,19 @@ fn rewards_section(close: &ApiEpochClose) -> Element {
                                             Link { to: Route::AddressPage { address: r.address.clone() },
                                                 span { class: "hash-cell", "{r.address}" }
                                             }
-                                            if !r.seated {
+                                            if r.not_seated {
                                                 span { class: "chip info", title: TIP_NOT_SEATED, "not seated" }
                                             }
                                             if r.mismatch {
                                                 span { class: "chip pending", title: TIP_MISMATCH, "balance mismatch" }
                                             }
+                                            if r.not_checked {
+                                                span { class: "chip info", title: TIP_NOT_CHECKED, "not checked" }
+                                            }
                                         }
                                     }
                                     td { "data-label": "Headers", class: "td-mono", "{r.headers}" }
-                                    td { "data-label": "Share",
+                                    td { "data-label": "Header share",
                                         div { class: "close-cell",
                                             span { class: "td-mono", "{r.share}" }
                                             if let Some(w) = &r.bar {
@@ -310,7 +332,7 @@ fn rewards_section(close: &ApiEpochClose) -> Element {
                                         }
                                     }
                                     td { "data-label": "Reward (TEL)", class: "td-mono close-wrap", "{r.reward}" }
-                                    td { "data-label": "Unclaimed (TEL)", class: "td-mono close-wrap", "{r.unclaimed}" }
+                                    td { "data-label": "Unclaimed after close (TEL)", class: "td-mono close-wrap", "{r.unclaimed}" }
                                 }
                             }
                         }

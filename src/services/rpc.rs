@@ -1260,7 +1260,8 @@ pub struct ApiCloseIssuance {
 #[serde(default)]
 pub struct ApiCloseValidator {
     pub address:                 String,
-    pub in_committee:            bool,
+    /// Option so a body without the key does not read as "not seated".
+    pub in_committee:            Option<bool>,
     pub consensus_header_count:  u64,
     pub reward:                  Option<String>,
     pub balance_before:          Option<String>,

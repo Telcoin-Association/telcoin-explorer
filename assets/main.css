@@ -771,12 +771,12 @@ input  { font-family: inherit; }
 .close-head-link { margin-left: auto; font-weight: 500; }
 .close-text { padding: 12px 20px 14px; font-size: 13px; color: var(--text-muted); }
 .close-stats { grid-template-columns: repeat(4, 1fr); padding: 16px 20px; margin-bottom: 0; overflow-wrap: anywhere; }
-.close-stats .epoch-stat-value { font-size: 18px; line-height: 1.3; }
+.close-stats .epoch-stat-value { font-size: 16px; line-height: 1.3; }
 .close-section { border-top: 1px solid var(--border); }
 .close-section-title { font-size: 13px; font-weight: 700; color: var(--text-primary); padding: 14px 20px 10px; }
 .close-cell { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .close-cell .leader-bar-wrap { width: 100px; flex-shrink: 0; }
-.close-row-muted td { opacity: 0.55; }
+.close-row-muted td { color: var(--text-muted); }
 .close-notes { list-style: disc; padding: 0 20px 14px 38px; font-size: 13px; color: var(--text-secondary); line-height: 1.6; overflow-wrap: anywhere; }
 
 /* ── INFO NOTE ────────────────────────────────────────────────────── */
@@ -849,6 +849,12 @@ input  { font-family: inherit; }
 
 
 /* ── RESPONSIVE ───────────────────────────────────────────────────── */
+/* Epoch close cards hold 18-decimal amounts, which need about 1400px to
+   sit four across without breaking mid-number; stay 2x2 below that. */
+@media (max-width: 1440px) {
+  .close-stats { grid-template-columns: repeat(2, 1fr); }
+}
+
 @media (max-width: 1200px) {
   :root { --W: 100%; }
   .validator-info-grid { grid-template-columns: repeat(2, 1fr); }
@@ -1027,7 +1033,7 @@ input  { font-family: inherit; }
   /* Epoch close: full addresses and 18-decimal amounts wrap inside the
      3-column .tx-table rows instead of overflowing into the next cell. */
   .close-wrap { overflow-wrap: anywhere; }
-  .close-stats { padding: 12px; gap: 10px; }
+  .close-stats { padding: 12px; gap: 10px; grid-template-columns: 1fr; }
   .close-stats .epoch-stat-value { font-size: 15px; }
 
   /* Contract */
@@ -1049,7 +1055,7 @@ input  { font-family: inherit; }
   .stat-row-value { font-size: 13px; }
   .epoch-stat-grid { grid-template-columns: repeat(2, 1fr); }
   .epoch-stat-grid > *:last-child { grid-column: 1 / -1; }
-  .close-stats { grid-template-columns: 1fr; }
+  .close-stats { grid-template-columns: 1fr; } /* undo the 2-column reset above */
   .ce-steps { grid-template-columns: 1fr; }
   .validator-info-grid { grid-template-columns: 1fr; }
   .blocks-table th:nth-child(n+5) { display: none; }
