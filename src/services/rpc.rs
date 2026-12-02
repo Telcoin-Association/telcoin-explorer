@@ -8,11 +8,16 @@
 use serde::{Deserialize, Serialize};
 
 // ── Constants ────────────────────────────────────────────────────────────────
-pub const INDEXER_URL:              &str = "https://indexer.telscan.xyz";
-pub const CHAIN_ID:                 u64  = 2017;
+// Per-network values come from crate::config, chosen at build time.
+pub const INDEXER_URL:              &str = crate::config::NETWORK.indexer_url;
+pub const CHAIN_ID:                 u64  = crate::config::NETWORK.chain_id;
 pub const NATIVE_TOKEN:             &str = "TEL";
 pub const CONSENSUS_REGISTRY:       &str = "0x07e17e17e17e17e17e17e17e17e17e17e17e17e1";
-pub const VALIDATOR_STAKE_REQUIRED: &str = "1,000,000";
+/// Empty on a network whose stake amount is not configured.
+pub const VALIDATOR_STAKE_REQUIRED: &str = match crate::config::NETWORK.validator_stake {
+    Some(amount) => amount,
+    None => "",
+};
 /// Sentinel token_address the indexer uses to represent native TEL inside a
 /// Transfer-shaped record. TEL is the native gas token with no real ERC-20
 /// contract (same reason the TokenRegistry uses WTEL to represent it), so
@@ -29,7 +34,11 @@ pub fn is_native_tel_transfer(token_address: &str) -> bool {
 pub const TOKEN_REGISTRY: &str = "0x96C48BA24D2b48b3bd4a703a3Fc7095E7770d92C";
 /// Stateless, replaceable read helper for the registry — front ends talk to this.
 /// Bulk/paged reads live here, not on the registry itself.
-pub const TOKEN_REGISTRY_LENS: &str = "0xDF31403EBCB5eA4Bd32BB499a8a27967DAA882A3";
+/// Empty on a network without a registry configured.
+pub const TOKEN_REGISTRY_LENS: &str = match crate::config::NETWORK.token_registry_lens {
+    Some(address) => address,
+    None => "",
+};
 /// Fallback only — always prefer EpochData.epoch_duration read from chain via the indexer.
 pub const EPOCH_DURATION_HOURS:     u64  = 6;
 

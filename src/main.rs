@@ -1,6 +1,7 @@
 #![allow(non_snake_case)]
 
 mod components;
+mod config;
 mod pages;
 mod router;
 mod services;
