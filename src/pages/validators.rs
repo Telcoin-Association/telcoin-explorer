@@ -272,11 +272,13 @@ pub fn ValidatorsPage() -> Element {
                     ", the ConsensusRegistry runs "
                     code { "concludeEpoch()" }
                     " to finalise validator rewards based on leader selection counts, then shuffles the committee for the next epoch using Fisher-Yates seeded by the epoch's aggregate BLS12-381 signature. "
+                    "Validators must "
                     if let Some(stake) = VALIDATOR_STAKE_REQUIRED {
-                        "Validators must stake "
+                        "stake "
                         strong { "{stake} TEL" }
-                        " and hold a GSMA ConsensusNFT. "
+                        " and "
                     }
+                    "hold a GSMA ConsensusNFT. "
                     a { href: "https://tnips.telcoin.network/tnips/tnips/tnip_2.html", target: "_blank", "Read TNIP-2 ↗" }
                 }
             }

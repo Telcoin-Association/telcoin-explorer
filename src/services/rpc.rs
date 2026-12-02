@@ -419,8 +419,13 @@ pub async fn get_sourcify_status(address: &str) -> Result<SourcifyStatus, String
     // Sourcify's REST design treats "verified contract data" as the
     // resource: 404 is the NORMAL, expected status for "not verified" (a
     // genuinely absent resource), still carrying a JSON body with every
-    // match field null. Only a body that fails to parse as SourcifyStatus
-    // at all -- regardless of status code -- is a real error here.
+    // match field null. Any other status is an error even with a JSON body:
+    // for a chain Sourcify does not support it answers 400
+    // {"customCode":"unsupported_chain",...}, which would otherwise parse as
+    // an empty status and show every contract as unverified.
+    if status != 200 && status != 404 {
+        return Err(format!("Sourcify {status}: {text}"));
+    }
     match serde_json::from_str::<SourcifyStatus>(&text) {
         Ok(parsed) => Ok(parsed),
         Err(e) => Err(format!("Sourcify {status}: parse error: {e}")),
