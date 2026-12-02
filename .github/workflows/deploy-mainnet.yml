@@ -1,7 +1,8 @@
 name: Deploy mainnet to Vercel
 
-# Manual only: run it from the Actions tab or with
-# `gh workflow run deploy-mainnet.yml --ref <branch>`.
+# Manual only, from main: run it from the Actions tab or with
+# `gh workflow run deploy-mainnet.yml --ref main`. On any other ref the job
+# is skipped.
 on:
   workflow_dispatch:
 
@@ -17,6 +18,7 @@ permissions:
 
 jobs:
   deploy:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     # Read by src/config.rs at build time. Empty optional values count as unset.
     env:
@@ -31,21 +33,27 @@ jobs:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID_MAINNET: ${{ secrets.VERCEL_PROJECT_ID_MAINNET }}
+          # The testnet project, read only to make sure mainnet never deploys over it.
+          VERCEL_PROJECT_ID_TESTNET: ${{ secrets.VERCEL_PROJECT_ID }}
         run: |
-          missing=0
+          failed=0
           for name in TELSCAN_INDEXER_URL TELSCAN_RPC_URL TELSCAN_EXPLORER_URL; do
             if [ -z "${!name}" ]; then
               echo "::error::Repository variable $name is not set"
-              missing=1
+              failed=1
             fi
           done
           for name in VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID_MAINNET; do
             if [ -z "${!name}" ]; then
               echo "::error::Repository secret $name is not set"
-              missing=1
+              failed=1
             fi
           done
-          exit "$missing"
+          if [ -n "$VERCEL_PROJECT_ID_MAINNET" ] && [ "$VERCEL_PROJECT_ID_MAINNET" = "$VERCEL_PROJECT_ID_TESTNET" ]; then
+            echo "::error::VERCEL_PROJECT_ID_MAINNET is the testnet project (VERCEL_PROJECT_ID)"
+            failed=1
+          fi
+          exit "$failed"
 
       - uses: actions/checkout@v4
 
