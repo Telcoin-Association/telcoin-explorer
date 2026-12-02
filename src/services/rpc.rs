@@ -1211,3 +1211,138 @@ pub async fn get_registered_token(address: &str) -> Option<RegisteredToken> {
     get_registered_tokens().await.into_iter()
         .find(|t| t.address.to_lowercase() == addr_lower)
 }
+
+// ── Epoch close results: GET /epochs/{n}/close ──────────────────────────────
+// Same type names as the indexer's src/types.rs. Every struct is
+// #[serde(default)] so a missing or extra key from an older or newer indexer
+// still parses. Wei amounts stay decimal strings (they can exceed u64; use
+// parse_wei); base fees are u64 JSON numbers in wei. `status` and `strategy`
+// stay strings so an unknown future value does not fail the parse.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default)]
+pub struct ApiEpochClose {
+    pub epoch:                   u64,
+    /// "complete" | "partial" | "unavailable"
+    pub status:                  String,
+    pub notes:                   Vec<String>,
+    pub closing_block:           ApiCloseBlockRef,
+    pub closed_at:               Option<u64>,
+    pub randomness:              Option<String>,
+    pub closing_block_tx_count:  Option<u64>,
+    pub consensus_output_count:  Option<u64>,
+    pub total_consensus_headers: Option<u64>,
+    pub reconciled:              Option<bool>,
+    pub issuance:                Option<ApiCloseIssuance>,
+    pub validators:              Vec<ApiCloseValidator>,
+    pub slashes:                 Vec<ApiCloseSlash>,
+    pub validator_changes:       Option<ApiValidatorChanges>,
+    pub next_epoch:              Option<ApiNextEpoch>,
+    pub committee_selected:      Option<ApiCommitteeSelected>,
+    pub base_fees:               Option<Vec<ApiCloseBaseFee>>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default)]
+pub struct ApiCloseBlockRef {
+    pub number: u64,
+    pub hash:   String,
+}
+/// All wei strings. Normally pool == distributed + undistributed_after.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default)]
+pub struct ApiCloseIssuance {
+    pub epoch_issuance:       String,
+    pub undistributed_before: String,
+    pub pool:                 String,
+    pub distributed:          String,
+    pub undistributed_after:  String,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default)]
+pub struct ApiCloseValidator {
+    pub address:                 String,
+    pub in_committee:            bool,
+    pub consensus_header_count:  u64,
+    pub reward:                  Option<String>,
+    pub balance_before:          Option<String>,
+    pub balance_after:           Option<String>,
+    pub unclaimed_rewards_after: Option<String>,
+    /// None when the check was skipped (stake amount changed at this close).
+    pub balance_delta_matches:   Option<bool>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default)]
+pub struct ApiCloseSlash {
+    pub address: String,
+    pub amount:  String,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default)]
+pub struct ApiValidatorChanges {
+    pub activated:             Vec<String>,
+    pub exited:                Vec<String>,
+    pub retired:               Vec<String>,
+    pub stake_version_changed: Vec<ApiStakeVersionChange>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default)]
+pub struct ApiStakeVersionChange {
+    pub address: String,
+    pub from:    u8,
+    pub to:      u8,
+}
+/// Epoch n + 1 as the registry set it up at this close.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default)]
+pub struct ApiNextEpoch {
+    pub epoch:          u64,
+    pub start_block:    u64,
+    pub committee:      Vec<String>,
+    pub epoch_issuance: String,
+    pub epoch_duration: u64,
+    pub stake_version:  u8,
+}
+/// The committee drawn at this close, for epoch n + 3.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default)]
+pub struct ApiCommitteeSelected {
+    pub epoch:     u64,
+    pub committee: Vec<String>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default)]
+pub struct ApiCloseBaseFee {
+    pub worker_id: u16,
+    /// "eip1559" | "static"
+    pub strategy:  String,
+    pub current:   Option<u64>,
+    pub next:      Option<u64>,
+}
+/// Close results for a finished epoch. Err on any failure (network, non-200,
+/// the empty 404 from an indexer without this route, unparseable body); the
+/// epoch page hides the section in that case.
+pub async fn get_epoch_close(n: u64) -> Result<ApiEpochClose, String> {
+    indexer_get(&format!("/epochs/{n}/close")).await
+}
+/// Exact wei -> gwei decimal string using integer math, trailing zeros
+/// trimmed, thousands separators on the whole part, no unit suffix.
+/// 11_250_000_000 -> "11.25", 7 -> "0.000000007".
+pub fn format_gwei_exact(wei: u64) -> String {
+    const GWEI: u64 = 1_000_000_000;
+    let whole_str = add_thousands_separators(&(wei / GWEI).to_string());
+    let frac = wei % GWEI;
+    if frac == 0 {
+        whole_str
+    } else {
+        let frac_str = format!("{:09}", frac);
+        let trimmed = frac_str.trim_end_matches('0');
+        format!("{whole_str}.{trimmed}")
+    }
+}
+/// Parse an indexer wei string (plain decimal digits) to u128. None for an
+/// empty or non-digit string, or a value above u128::MAX.
+pub fn parse_wei(s: &str) -> Option<u128> {
+    if s.is_empty() || !s.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    s.parse().ok()
+}
