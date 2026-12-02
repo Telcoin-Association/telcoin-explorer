@@ -13,6 +13,10 @@ pub fn EpochDetailPage(epoch_number: u64) -> Element {
     let mut epoch: Signal<Option<ApiEpoch>> = use_signal(|| None);
     let mut extra: Signal<Option<ApiConsensusEpochExtra>> = use_signal(|| None);
     let mut epoch_close: Signal<Option<ApiEpochClose>> = use_signal(|| None);
+    // The epoch the page currently wants close results for; a slow answer
+    // for an epoch the user has already left is dropped instead of
+    // replacing the current one.
+    let mut close_wanted: Signal<u64> = use_signal(|| epoch_number);
     let mut loading = use_signal(|| true);
     let mut error: Signal<Option<String>> = use_signal(|| None);
 
@@ -20,13 +24,30 @@ pub fn EpochDetailPage(epoch_number: u64) -> Element {
         epoch.set(None);
         extra.set(None);
         epoch_close.set(None);
+        close_wanted.set(epoch_number);
         error.set(None);
+        // Close results are best-effort and load on their own: the indexer
+        // computes them on demand and may queue the request, so they never
+        // hold up the rest of the page. Any Err (the 404 for the current
+        // epoch, the empty 404 from an indexer without the route) or a body
+        // without a status leaves the section out. try_* because the page
+        // may have unmounted by the time the answer arrives.
+        wasm_bindgen_futures::spawn_local(async move {
+            let Ok(c) = get_epoch_close(epoch_number).await else { return };
+            if c.status.is_empty() || c.epoch != epoch_number {
+                return;
+            }
+            if close_wanted.try_peek().is_ok_and(|w| *w == epoch_number) {
+                if let Ok(mut slot) = epoch_close.try_write() {
+                    *slot = Some(c);
+                }
+            }
+        });
         wasm_bindgen_futures::spawn_local(async move {
             loading.set(true);
-            let (epoch_res, extra_res, close_res) = futures::join!(
+            let (epoch_res, extra_res) = futures::join!(
                 get_epoch_by_number(epoch_number),
                 get_consensus_epoch_extra(epoch_number),
-                get_epoch_close(epoch_number),
             );
             match epoch_res {
                 Ok(e) => epoch.set(Some(e)),
@@ -37,10 +58,6 @@ pub fn EpochDetailPage(epoch_number: u64) -> Element {
             // page can render without; a failure here never blocks the
             // core epoch record/certificate the page already shows.
             if let Ok(x) = extra_res { extra.set(Some(x)); }
-            // Close results are best-effort as well. The indexer answers 404
-            // for the current epoch, and one without the route sends an
-            // empty 404; any Err just leaves the section out.
-            if let Ok(c) = close_res { epoch_close.set(Some(c)); }
             loading.set(false);
         });
     }));
@@ -102,7 +119,7 @@ pub fn EpochDetailPage(epoch_number: u64) -> Element {
 
                 if e.is_current {
                     EpochClosePending {}
-                } else if let Some(c) = epoch_close.read().as_ref() {
+                } else if let Some(c) = epoch_close.read().as_ref().filter(|c| c.epoch == e.epoch) {
                     EpochClosePanel { close: c.clone() }
                 }
 
