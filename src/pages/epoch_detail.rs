@@ -2,22 +2,47 @@
 use dioxus::prelude::*;
 use crate::router::Route;
 use crate::services::rpc::{
-    get_epoch_by_number, get_consensus_epoch_extra,
-    ApiEpoch, ApiConsensusEpochExtra, unix_to_datetime, unix_to_age,
+    get_epoch_by_number, get_consensus_epoch_extra, get_epoch_close,
+    ApiEpoch, ApiConsensusEpochExtra, ApiEpochClose, unix_to_datetime, unix_to_age,
 };
 use crate::components::loading::{Loading, ErrorBox, CopyButton};
+use crate::components::epoch_close::{EpochClosePanel, EpochClosePending};
 
 #[component]
 pub fn EpochDetailPage(epoch_number: u64) -> Element {
     let mut epoch: Signal<Option<ApiEpoch>> = use_signal(|| None);
     let mut extra: Signal<Option<ApiConsensusEpochExtra>> = use_signal(|| None);
+    let mut epoch_close: Signal<Option<ApiEpochClose>> = use_signal(|| None);
+    // The epoch the page currently wants close results for; a slow answer
+    // for an epoch the user has already left is dropped instead of
+    // replacing the current one.
+    let mut close_wanted: Signal<u64> = use_signal(|| epoch_number);
     let mut loading = use_signal(|| true);
     let mut error: Signal<Option<String>> = use_signal(|| None);
 
     use_effect(use_reactive(&epoch_number, move |epoch_number| {
         epoch.set(None);
         extra.set(None);
+        epoch_close.set(None);
+        close_wanted.set(epoch_number);
         error.set(None);
+        // Close results are best-effort and load on their own: the indexer
+        // computes them on demand and may queue the request, so they never
+        // hold up the rest of the page. Any Err (the 404 for the current
+        // epoch, the empty 404 from an indexer without the route) or a body
+        // without a status leaves the section out. try_* because the page
+        // may have unmounted by the time the answer arrives.
+        wasm_bindgen_futures::spawn_local(async move {
+            let Ok(c) = get_epoch_close(epoch_number).await else { return };
+            if c.status.is_empty() || c.epoch != epoch_number {
+                return;
+            }
+            if close_wanted.try_peek().is_ok_and(|w| *w == epoch_number) {
+                if let Ok(mut slot) = epoch_close.try_write() {
+                    *slot = Some(c);
+                }
+            }
+        });
         wasm_bindgen_futures::spawn_local(async move {
             loading.set(true);
             let (epoch_res, extra_res) = futures::join!(
@@ -90,6 +115,12 @@ pub fn EpochDetailPage(epoch_number: u64) -> Element {
                             div { class: "detail-val", "{e.committee_size} validators" }
                         }
                     }
+                }
+
+                if e.is_current {
+                    EpochClosePending {}
+                } else if let Some(c) = epoch_close.read().as_ref().filter(|c| c.epoch == e.epoch) {
+                    EpochClosePanel { close: c.clone() }
                 }
 
                 if let Some(record) = &e.record {

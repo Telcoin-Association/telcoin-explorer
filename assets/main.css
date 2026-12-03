@@ -766,6 +766,19 @@ input  { font-family: inherit; }
 .leader-bar-wrap { height: 6px; background: var(--border); border-radius: 3px; overflow: hidden; }
 .leader-bar-fill { height: 100%; background: linear-gradient(90deg, var(--tel-blue), var(--accent-cyan)); border-radius: 3px; }
 
+/* ── EPOCH CLOSE (epoch detail page) ──────────────────────────────── */
+.close-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.close-head-link { margin-left: auto; font-weight: 500; }
+.close-text { padding: 12px 20px 14px; font-size: 13px; color: var(--text-muted); }
+.close-stats { grid-template-columns: repeat(4, 1fr); padding: 16px 20px; margin-bottom: 0; overflow-wrap: anywhere; }
+.close-stats .epoch-stat-value { font-size: 16px; line-height: 1.3; }
+.close-section { border-top: 1px solid var(--border); }
+.close-section-title { font-size: 13px; font-weight: 700; color: var(--text-primary); padding: 14px 20px 10px; }
+.close-cell { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.close-cell .leader-bar-wrap { width: 100px; flex-shrink: 0; }
+.close-row-muted td { color: var(--text-muted); }
+.close-notes { list-style: disc; padding: 0 20px 14px 38px; font-size: 13px; color: var(--text-secondary); line-height: 1.6; overflow-wrap: anywhere; }
+
 /* ── INFO NOTE ────────────────────────────────────────────────────── */
 .info-note { display: flex; align-items: flex-start; gap: 12px; background: var(--tel-blue-dim); border: 1px solid var(--tel-blue-border); border-radius: var(--radius-md); padding: 14px 16px; font-size: 13px; color: var(--text-secondary); line-height: 1.6; }
 .info-note-icon { color: var(--tel-blue); font-size: 16px; flex-shrink: 0; }
@@ -836,11 +849,18 @@ input  { font-family: inherit; }
 
 
 /* ── RESPONSIVE ───────────────────────────────────────────────────── */
+/* Epoch close cards hold 18-decimal amounts, which need about 1400px to
+   sit four across without breaking mid-number; stay 2x2 below that. */
+@media (max-width: 1440px) {
+  .close-stats { grid-template-columns: repeat(2, 1fr); }
+}
+
 @media (max-width: 1200px) {
   :root { --W: 100%; }
   .validator-info-grid { grid-template-columns: repeat(2, 1fr); }
   .epoch-stat-grid { grid-template-columns: repeat(2, 1fr); }
   .epoch-stat-grid > *:last-child { grid-column: 1 / -1; }
+  .close-stats > *:last-child { grid-column: auto; } /* 4 cards fill 2x2 */
 }
 
 @media (max-width: 1024px) {
@@ -1010,6 +1030,12 @@ input  { font-family: inherit; }
   .leader-row { grid-template-columns: 28px 1fr 60px; }
   .leader-pct, .leader-bar-wrap { display: none; }
 
+  /* Epoch close: full addresses and 18-decimal amounts wrap inside the
+     3-column .tx-table rows instead of overflowing into the next cell. */
+  .close-wrap { overflow-wrap: anywhere; }
+  .close-stats { padding: 12px; gap: 10px; grid-template-columns: 1fr; }
+  .close-stats .epoch-stat-value { font-size: 15px; }
+
   /* Contract */
   .contract-header { flex-direction: column; }
   .sig-header { grid-template-columns: 90px 1fr; }
@@ -1029,6 +1055,7 @@ input  { font-family: inherit; }
   .stat-row-value { font-size: 13px; }
   .epoch-stat-grid { grid-template-columns: repeat(2, 1fr); }
   .epoch-stat-grid > *:last-child { grid-column: 1 / -1; }
+  .close-stats { grid-template-columns: 1fr; } /* undo the 2-column reset above */
   .ce-steps { grid-template-columns: 1fr; }
   .validator-info-grid { grid-template-columns: 1fr; }
   .blocks-table th:nth-child(n+5) { display: none; }
