@@ -39,3 +39,7 @@ mainnet = []
 [profile.release]
 opt-level = "s"
 lto = true
+# dx builds with cargo's strip turned off, then strips the wasm itself by this
+# setting. Without it the standard library's DWARF reaches wasm-opt, which
+# aborts on it, and dx ships the wasm unoptimised.
+strip = "debuginfo"
