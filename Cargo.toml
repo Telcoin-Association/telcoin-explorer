@@ -29,6 +29,13 @@ log = "0.4"
 wasm-logger = "0.2"
 js-sys = "0.3"
 
+[features]
+default = []
+# Build for Telcoin Network mainnet (chain 731) instead of the Adiri testnet.
+# Needs TELSCAN_INDEXER_URL, TELSCAN_RPC_URL and TELSCAN_EXPLORER_URL set at
+# build time; see src/config.rs.
+mainnet = []
+
 [profile.release]
 opt-level = "s"
 lto = true

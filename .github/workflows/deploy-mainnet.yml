@@ -1,0 +1,95 @@
+name: Deploy mainnet to Vercel
+
+# Manual only, from main: run it from the Actions tab or with
+# `gh workflow run deploy-mainnet.yml --ref main`. On any other ref the job
+# is skipped.
+on:
+  workflow_dispatch:
+
+# Separate from deploy.yml's vercel-production group, so a testnet deploy
+# never cancels a mainnet one. A second run waits for the current one instead
+# of cancelling it halfway through a production deploy.
+concurrency:
+  group: vercel-mainnet-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # Read by src/config.rs at build time. Empty optional values count as unset.
+    env:
+      TELSCAN_INDEXER_URL: ${{ vars.TELSCAN_INDEXER_URL }}
+      TELSCAN_RPC_URL: ${{ vars.TELSCAN_RPC_URL }}
+      TELSCAN_EXPLORER_URL: ${{ vars.TELSCAN_EXPLORER_URL }}
+      TELSCAN_STATUS_URL: ${{ vars.TELSCAN_STATUS_URL }}
+      TELSCAN_TOKEN_REGISTRY: ${{ vars.TELSCAN_TOKEN_REGISTRY }}
+    steps:
+      - name: Check required variables and secrets
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID_MAINNET: ${{ secrets.VERCEL_PROJECT_ID_MAINNET }}
+          # The testnet project, read only to make sure mainnet never deploys over it.
+          VERCEL_PROJECT_ID_TESTNET: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          failed=0
+          for name in TELSCAN_INDEXER_URL TELSCAN_RPC_URL TELSCAN_EXPLORER_URL; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Repository variable $name is not set"
+              failed=1
+            fi
+          done
+          for name in VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID_MAINNET; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Repository secret $name is not set"
+              failed=1
+            fi
+          done
+          if [ -n "$VERCEL_PROJECT_ID_MAINNET" ] && [ "$VERCEL_PROJECT_ID_MAINNET" = "$VERCEL_PROJECT_ID_TESTNET" ]; then
+            echo "::error::VERCEL_PROJECT_ID_MAINNET is the testnet project (VERCEL_PROJECT_ID)"
+            failed=1
+          fi
+          exit "$failed"
+
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      # Own key, so the mainnet build does not overwrite deploy.yml's cache.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: mainnet
+
+      - name: Cache dx
+        id: dxcache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/dx
+          key: dx-0.7.10-${{ runner.os }}
+
+      - name: Install dx
+        if: steps.dxcache.outputs.cache-hit != 'true'
+        run: cargo install dioxus-cli --version 0.7.10 --locked
+
+      - name: Build
+        run: dx build --release --features mainnet
+
+      - name: Prepare Vercel output
+        run: |
+          mkdir -p .vercel/output/static
+          cp -r target/dx/telcoin-explorer/release/web/public/. .vercel/output/static/
+          echo '{"version":3,"routes":[{"handle":"filesystem"},{"src":"/(.*)","dest":"/index.html"}]}' > .vercel/output/config.json
+
+      # The Vercel secrets are given to this step only, not to the build.
+      - name: Deploy
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID_MAINNET }}
+        run: npx --yes vercel@latest deploy --prebuilt --prod --token "$VERCEL_TOKEN"

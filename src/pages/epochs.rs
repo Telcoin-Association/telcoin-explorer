@@ -138,6 +138,7 @@ pub fn EpochsPage() -> Element {
 
 
 
+    let badge = crate::config::NETWORK.badge;
     rsx! {
         div { class: "page",
             div { class: "page-title-row",
@@ -190,7 +191,7 @@ pub fn EpochsPage() -> Element {
                         }
                         div { class: "epoch-stat-label", "Current Epoch" }
                         div { class: "epoch-stat-value", "#{epoch_num}" }
-                        div { class: "epoch-stat-sub", "Adiri Testnet" }
+                        div { class: "epoch-stat-sub", "{badge}" }
                     }
                     if let Some(c) = consensus_latest.read().as_ref() {
                         div { class: "epoch-stat-card accent-blue",

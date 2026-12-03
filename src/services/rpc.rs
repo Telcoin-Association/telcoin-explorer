@@ -8,11 +8,13 @@
 use serde::{Deserialize, Serialize};
 
 // ── Constants ────────────────────────────────────────────────────────────────
-pub const INDEXER_URL:              &str = "https://indexer.telscan.xyz";
-pub const CHAIN_ID:                 u64  = 2017;
+// Per-network values come from crate::config, chosen at build time.
+pub const INDEXER_URL:              &str = crate::config::NETWORK.indexer_url;
+pub const CHAIN_ID:                 u64  = crate::config::NETWORK.chain_id;
 pub const NATIVE_TOKEN:             &str = "TEL";
 pub const CONSENSUS_REGISTRY:       &str = "0x07e17e17e17e17e17e17e17e17e17e17e17e17e1";
-pub const VALIDATOR_STAKE_REQUIRED: &str = "1,000,000";
+/// `None` on a network whose stake amount is not configured.
+pub const VALIDATOR_STAKE_REQUIRED: Option<&str> = crate::config::NETWORK.validator_stake;
 /// Sentinel token_address the indexer uses to represent native TEL inside a
 /// Transfer-shaped record. TEL is the native gas token with no real ERC-20
 /// contract (same reason the TokenRegistry uses WTEL to represent it), so
@@ -25,11 +27,10 @@ pub const NATIVE_TEL_TRANSFER_MARKER: &str = "0x00000000000000000000000000000000
 pub fn is_native_tel_transfer(token_address: &str) -> bool {
     token_address.to_lowercase() == NATIVE_TEL_TRANSFER_MARKER
 }
-/// The canonical TokenRegistry proxy — survives upgrades, the only address worth hardcoding.
-pub const TOKEN_REGISTRY: &str = "0x96C48BA24D2b48b3bd4a703a3Fc7095E7770d92C";
 /// Stateless, replaceable read helper for the registry — front ends talk to this.
 /// Bulk/paged reads live here, not on the registry itself.
-pub const TOKEN_REGISTRY_LENS: &str = "0xDF31403EBCB5eA4Bd32BB499a8a27967DAA882A3";
+/// `None` on a network without a registry configured.
+pub const TOKEN_REGISTRY_LENS: Option<&str> = crate::config::NETWORK.token_registry_lens;
 /// Fallback only — always prefer EpochData.epoch_duration read from chain via the indexer.
 pub const EPOCH_DURATION_HOURS:     u64  = 6;
 
@@ -401,8 +402,8 @@ impl SourcifyStatus {
         self.match_type.is_some()
     }
 }
-/// Chain ID for the Adiri Testnet, as registered with Sourcify.
-const SOURCIFY_CHAIN_ID: &str = "2017";
+/// Chain ID this network is registered under with Sourcify.
+const SOURCIFY_CHAIN_ID: u64 = crate::config::NETWORK.sourcify_chain_id;
 /// Look up a contract's verification status on Sourcify. Network/parse
 /// failures are Err (best-effort caller should just hide the section);
 /// a confirmed "not verified" result is Ok(SourcifyStatus::default()),
@@ -418,8 +419,13 @@ pub async fn get_sourcify_status(address: &str) -> Result<SourcifyStatus, String
     // Sourcify's REST design treats "verified contract data" as the
     // resource: 404 is the NORMAL, expected status for "not verified" (a
     // genuinely absent resource), still carrying a JSON body with every
-    // match field null. Only a body that fails to parse as SourcifyStatus
-    // at all -- regardless of status code -- is a real error here.
+    // match field null. Any other status is an error even with a JSON body:
+    // for a chain Sourcify does not support it answers 400
+    // {"customCode":"unsupported_chain",...}, which would otherwise parse as
+    // an empty status and show every contract as unverified.
+    if status != 200 && status != 404 {
+        return Err(format!("Sourcify {status}: {text}"));
+    }
     match serde_json::from_str::<SourcifyStatus>(&text) {
         Ok(parsed) => Ok(parsed),
         Err(e) => Err(format!("Sourcify {status}: parse error: {e}")),
@@ -1198,7 +1204,10 @@ fn decode_token_records(hex: &str) -> Vec<RegisteredToken> {
 /// round trips -- new registrations (and logo/website edits) show up
 /// automatically, nothing to redeploy.
 pub async fn get_registered_tokens() -> Vec<RegisteredToken> {
-    let resp = match contract_call(TOKEN_REGISTRY_LENS, "0xa7f9fe72").await {
+    let Some(lens) = TOKEN_REGISTRY_LENS else {
+        return vec![];
+    };
+    let resp = match contract_call(lens, "0xa7f9fe72").await {
         Ok(r) if r.ok => r,
         _ => return vec![],
     };

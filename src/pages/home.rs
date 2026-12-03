@@ -140,6 +140,7 @@ pub fn HomePage() -> Element {
         }
     });
 
+    let indexer_label = crate::config::NETWORK.indexer_label;
     rsx! {
         div {
             // ── Hero with search ──────────────────────────────────────
@@ -182,7 +183,7 @@ pub fn HomePage() -> Element {
                                     if !last_updated.read().is_empty() {
                                         { format!("Updated {}", last_updated.read()) }
                                     } else {
-                                        "indexer.telscan.xyz"
+                                        "{indexer_label}"
                                     }
                                 }
                             }
@@ -192,7 +193,7 @@ pub fn HomePage() -> Element {
                             sub: Some("Telcoin Network".to_string()) }
                         StatRow { label: "CURRENT EPOCH",
                             value: format!("#{}", s.epoch_number.unwrap_or(0)),
-                            sub: Some("Adiri Testnet".to_string()) }
+                            sub: Some(crate::config::NETWORK.badge.to_string()) }
                         if let Some(c) = consensus_latest.read().as_ref() {
                             StatRow { label: "CONSENSUS ROUND",
                                 value: format!("#{}", c.round),
